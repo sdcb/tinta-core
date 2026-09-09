@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.4.0
+
+- Aligned screen Markdown rendering with upstream tinta v3.5.6 (review
+  commit `df92255`).
+- Added locale-aware CJK font fallback (Japanese Yu Gothic/Meiryo, Korean
+  Malgun, otherwise YaHei), optional `heading_font_family`, and UAX#14
+  line-break analysis for unspaced CJK text.
+- Tables now trial-layout cells with the same inline shaping as the body,
+  including code-pill padding and in-cell images, plus Fit-to-width for
+  wide tables and Mermaid diagrams.
+- Added GitHub emoji shortcodes, YAML frontmatter properties chips, an
+  option to hide H1/H2 heading rules (`TINTA_OPTION_HEADING_RULES`,
+  default on), ignored presentational `<font style>` wrappers, and
+  theme/blockquote/code-pill polish from upstream #144/#200/#201/#202.
+- Extended native math to the v3.5.6 screen subset: `array`/`smallmatrix`/
+  `rcases`, stretchy arrows, decorations, phantoms, local macros, Fraktur,
+  and highlight/strikethrough/link styling on inline formulas.
+- Added a C Mermaid primitive dispatcher for the remaining 21 families
+  (Sequence, Class, State, ER, Pie, Gantt, Mindmap, Timeline, and the
+  second-wave Git/Journey/Quadrant/XY/Packet/Kanban/Treemap/Radar/Sankey/
+  Block/Requirement/C4/Architecture set). Unsupported source still falls
+  back to a code block.
+
 ## 1.3.0
 
 - Added the independent `Tinta.TextEditor` editable Win32 control without

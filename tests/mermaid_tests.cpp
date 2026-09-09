@@ -1,5 +1,6 @@
 #include "test_harness.h"
 #include "mermaid.h"
+#include "mermaid_ext.h"
 
 #include <cstring>
 #include <iostream>
@@ -349,10 +350,74 @@ E --> F
 }
 }
 
+TintaMermaidExtSize fake_ext_measure(void *, const char *utf8, size_t len,
+                                     const TintaMermaidTextStyle *,
+                                     float) {
+    TintaMermaidExtSize size;
+    size.w = (float)(len ? len : 1) * 8.0f;
+    size.h = 16.0f;
+    if (utf8) {
+        size_t i;
+        for (i = 0; i < len; i++)
+            if (utf8[i] == '\n') size.h += 16.0f;
+    }
+    return size;
+}
+
+void testMermaidExt() {
+    check(tinta_mermaid_ext_detect("sequenceDiagram\nA->>B: hi\n", 28) ==
+              TINTA_MERMAID_EXT_SEQUENCE,
+          "sequence keyword is detected");
+    check(tinta_mermaid_ext_detect("pie title T\n\"A\" : 1\n", 20) ==
+              TINTA_MERMAID_EXT_PIE,
+          "pie keyword is detected");
+    check(tinta_mermaid_ext_detect("classDiagram\nClass\n", 19) ==
+              TINTA_MERMAID_EXT_CLASS,
+          "class keyword is detected");
+    check(tinta_mermaid_ext_detect("gantt\ntitle Plan\n", 17) ==
+              TINTA_MERMAID_EXT_GANTT,
+          "gantt keyword is detected");
+    check(tinta_mermaid_ext_detect("mindmap\nroot\n", 13) ==
+              TINTA_MERMAID_EXT_MINDMAP,
+          "mindmap keyword is detected");
+    check(tinta_mermaid_ext_detect("sankey-beta\nA,B,1\n", 18) ==
+              TINTA_MERMAID_EXT_SANKEY,
+          "sankey keyword is detected");
+    check(tinta_mermaid_ext_detect("c4context\n", 10) == TINTA_MERMAID_EXT_C4,
+          "c4 keyword is detected");
+    check(tinta_mermaid_ext_detect("flowchart LR\nA-->B\n", 19) ==
+              TINTA_MERMAID_EXT_FLOWCHART,
+          "flowchart stays on the original engine");
+
+    const char *pie = "pie showData title Shares\n\"Alpha\" : 40\n\"Beta\" : 60\n";
+    TintaMermaidBuilt built = tinta_mermaid_ext_build(
+        TINTA_MERMAID_EXT_PIE, pie, strlen(pie), fake_ext_measure, nullptr, 1.0f);
+    check(built.ok && built.width > 0 && built.height > 0 &&
+              built.prim_count >= 2,
+          "pie builds primitives");
+    tinta_mermaid_built_destroy(&built);
+
+    const char *seq =
+        "sequenceDiagram\nAlice->>Bob: Hello\nBob-->>Alice: Hi\n";
+    built = tinta_mermaid_ext_build(TINTA_MERMAID_EXT_SEQUENCE, seq,
+                                    strlen(seq), fake_ext_measure, nullptr,
+                                    1.0f);
+    check(built.ok && built.prim_count >= 4, "sequence builds primitives");
+    tinta_mermaid_built_destroy(&built);
+
+    const char *bad = "sequenceDiagram\nnot-a-real-statement\n";
+    built = tinta_mermaid_ext_build(TINTA_MERMAID_EXT_SEQUENCE, bad,
+                                    strlen(bad), fake_ext_measure, nullptr,
+                                    1.0f);
+    check(!built.ok, "unknown sequence statements fail closed");
+    tinta_mermaid_built_destroy(&built);
+}
+
 void run_mermaid_tests(TintaTestContext &tests) {
     test_context = &tests;
     testStyledFlowchart();
     testAliasesChainingAndLayout();
     testSpecialCases();
     testSubgraphs();
+    testMermaidExt();
 }

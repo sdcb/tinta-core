@@ -889,6 +889,42 @@ void test_mermaid_subgraph_layout(TintaApp &app) {
 }
 #endif
 
+void test_doc_chrome(TintaApp &app) {
+    const char *source =
+        "---\n"
+        "title: Spec\n"
+        "tags: [alpha, beta]\n"
+        "---\n\n"
+        "Launch :rocket: now\n";
+    check(load(app, source), "frontmatter and emoji shortcodes lay out");
+    if (!app.layout_complete) return;
+    check(find_run_containing(app, L"Spec") != nullptr,
+          "frontmatter title is drawn");
+    check(find_run_containing(app, L"#alpha") != nullptr ||
+              find_run_containing(app, L"alpha") != nullptr,
+          "frontmatter tags are drawn");
+    check(find_run_containing(app, L":rocket:") == nullptr,
+          "supported emoji shortcodes are replaced");
+}
+
+#if TINTA_ENABLE_MERMAID
+void test_mermaid_ext_layout(TintaApp &app) {
+    const char *source =
+        "```mermaid\n"
+        "pie title Shares\n"
+        "\"Alpha\" : 40\n"
+        "\"Beta\" : 60\n"
+        "```\n";
+    check(load(app, source), "pie diagram lays out through the ext dispatcher");
+    if (!app.layout_complete) return;
+    check(app.mermaid_blocks.len == 1, "pie creates a Mermaid block");
+    check(find_run_containing(app, L"Shares") != nullptr,
+          "pie title is drawn");
+    check(app.rects.len + app.paths.len > 0,
+          "pie emits filled slices or legend geometry");
+}
+#endif
+
 }  // namespace
 
 int main() {
@@ -942,7 +978,9 @@ int main() {
 #if TINTA_ENABLE_MERMAID
     test_mermaid_layout(app);
     test_mermaid_subgraph_layout(app);
+    test_mermaid_ext_layout(app);
 #endif
+    test_doc_chrome(app);
 
     if (app.hwnd) DestroyWindow(app.hwnd);
     tinta_app_destroy(&app);

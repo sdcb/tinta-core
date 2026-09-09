@@ -404,7 +404,9 @@ bool tinta_control_handle_input(TintaControl *control, UINT message,
             } else {
                 bool handled = false;
                 bool copied = false;
-                if ((control->options.flags &
+                if (tinta_toggle_fit_at(&control->view, x, y)) {
+                    handled = true;
+                } else if ((control->options.flags &
                      TINTA_OPTION_DOCUMENT_COPY_BUTTON) &&
                     tinta_copy_document_at(&control->view, x, y, &copied)) {
                     handled = true;

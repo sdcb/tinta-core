@@ -154,6 +154,36 @@ void run_math_tests(TintaTestContext &tests) {
     destroy(integral_auto);
     destroy(integral_stacked);
 
+    auto array = parse(
+        "\\begin{array}{l|c|r}a&b&c\\\\\\hline d&e&f\\end{array}");
+    tests.check(array.success && array.root &&
+                    array.root->child_count >= 1 &&
+                    array.root->children[0]->type == TINTA_MATH_MATRIX &&
+                    array.root->children[0]->hlines != 0,
+                "array environment parses alignment and hlines");
+    destroy(array);
+
+    const char *extra_cases[][2] = {
+        {"\\cfrac{1}{2}", "cfrac parses"},
+        {"\\dbinom{n}{k}", "dbinom parses"},
+        {"\\substack{a\\\\b}", "substack parses"},
+        {"\\overset{a}{x}", "overset parses"},
+        {"\\underset{b}{x}", "underset parses"},
+        {"\\xrightarrow{to}", "xrightarrow parses"},
+        {"\\boxed{x}", "boxed parses"},
+        {"\\cancel{y}", "cancel parses"},
+        {"\\mathfrak{A}", "mathfrak parses"},
+        {"\\newcommand{\\norm}[1]{\\left\\lVert#1\\right\\rVert}\\norm{v}",
+         "local newcommand expands"},
+        {"\\phantom{abc}", "phantom parses"},
+        {"\\pmod{n}", "pmod parses"},
+    };
+    for (const auto &entry : extra_cases) {
+        auto extra = parse(entry[0]);
+        tests.check(extra.success && extra.root, entry[1]);
+        destroy(extra);
+    }
+
     auto unknown = parse("x+\\notARealCommand{y}");
     tests.check(!unknown.success && !unknown.root,
                 "unknown commands reject only the formula");

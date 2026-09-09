@@ -202,6 +202,18 @@ static size_t map_math_alpha(TintaMathTextStyle style, const char *text,
             }
         } else if (ch >= 'a' && ch <= 'z')
             codepoint = 0x1D4B6 + (unsigned)(ch - 'a');
+    } else if (style == TINTA_MATH_STYLE_FRAKTUR) {
+        if (ch >= 'A' && ch <= 'Z') {
+            switch (ch) {
+                case 'C': codepoint = 0x212D; break;
+                case 'H': codepoint = 0x210C; break;
+                case 'I': codepoint = 0x2111; break;
+                case 'R': codepoint = 0x211C; break;
+                case 'Z': codepoint = 0x2128; break;
+                default: codepoint = 0x1D504 + (unsigned)(ch - 'A'); break;
+            }
+        } else if (ch >= 'a' && ch <= 'z')
+            codepoint = 0x1D51E + (unsigned)(ch - 'a');
     }
     return codepoint ? utf8_encode(codepoint, mapped) : 0;
 }
@@ -588,6 +600,52 @@ failed:
     return false;
 }
 
+static bool layout_xarrow(LayoutContext *context, const TintaMathNode *node,
+                          float font_size, TintaMathTextStyle style,
+                          bool left, TintaMathLayout *layout) {
+    (void)style;
+    TintaMathLayout above = {0}, below = {0};
+    float min_width = font_size * 1.6f;
+    float pad = font_size * 0.16f;
+    float rule = maxf(1.0f, font_size * 0.055f);
+    float arrow = font_size * 0.18f;
+    float width;
+    float axis = -font_size * 0.26f;
+    if (node->a && !layout_node(context, node->a, font_size * 0.62f,
+                                TINTA_MATH_STYLE_SCRIPT, false, &above))
+        goto failed;
+    if (node->b && !layout_node(context, node->b, font_size * 0.62f,
+                                TINTA_MATH_STYLE_SCRIPT, false, &below))
+        goto failed;
+    width = maxf(min_width, maxf(above.width, below.width) + pad * 2);
+    layout->width = width;
+    layout->ascent = above.width ?
+        -axis + font_size * 0.10f + above.ascent + above.descent : -axis + rule;
+    layout->descent = below.width ?
+        axis + font_size * 0.10f + below.ascent + below.descent : axis + rule;
+    if (above.width && !merge_layout(layout, &above,
+            (width - above.width) * 0.5f,
+            axis - font_size * 0.10f - above.descent)) goto failed;
+    if (below.width && !merge_layout(layout, &below,
+            (width - below.width) * 0.5f,
+            axis + font_size * 0.10f + below.ascent)) goto failed;
+    if (!add_rule(layout, pad, axis, width - pad, axis, rule)) goto failed;
+    if (left) {
+        if (!add_rule(layout, pad, axis, pad + arrow, axis - arrow * 0.55f,
+                      rule) ||
+            !add_rule(layout, pad, axis, pad + arrow, axis + arrow * 0.55f,
+                      rule)) goto failed;
+    } else if (!add_rule(layout, width - pad - arrow, axis - arrow * 0.55f,
+                         width - pad, axis, rule) ||
+               !add_rule(layout, width - pad - arrow, axis + arrow * 0.55f,
+                         width - pad, axis, rule)) goto failed;
+    return true;
+failed:
+    tinta_math_layout_destroy(&above);
+    tinta_math_layout_destroy(&below);
+    return false;
+}
+
 static bool layout_accent(LayoutContext *context, const TintaMathNode *node,
                           float font_size, TintaMathTextStyle style,
                           bool display, TintaMathLayout *layout) {
@@ -598,10 +656,92 @@ static bool layout_accent(LayoutContext *context, const TintaMathNode *node,
     bool under = under_rule || !strcmp(mark, "_underbrace");
     bool vector = !strcmp(mark, "\xE2\x86\x92");
     bool hat = !strcmp(mark, "^");
+    bool boxed = !strcmp(mark, "_boxed");
+    bool cancel = !strcmp(mark, "_cancel");
+    bool bcancel = !strcmp(mark, "_bcancel");
+    bool xcancel = !strcmp(mark, "_xcancel");
+    bool slash = !strcmp(mark, "_not");
+    bool phantom = !strcmp(mark, "_phantom");
+    bool hphantom = !strcmp(mark, "_hphantom");
+    bool vphantom = !strcmp(mark, "_vphantom");
+    bool smash = !strcmp(mark, "_smash");
+    bool overset = !strcmp(mark, "_overset");
+    bool underset = !strcmp(mark, "_underset");
     const char *glyph = !strcmp(mark, "_overbrace") ? "\xE2\x8F\x9E" :
                         !strcmp(mark, "_underbrace") ? "\xE2\x8F\x9F" : mark;
+    if (!strcmp(mark, "_xrightarrow"))
+        return layout_xarrow(context, node, font_size, style, false, layout);
+    if (!strcmp(mark, "_xleftarrow"))
+        return layout_xarrow(context, node, font_size, style, true, layout);
     if (!node->a || !layout_node(context, node->a, font_size, style,
                                  display, &body)) goto failed;
+    if (phantom || hphantom || vphantom || smash) {
+        layout->width = vphantom ? 0 : body.width;
+        layout->ascent = hphantom || smash ? 0 : body.ascent;
+        layout->descent = hphantom || smash ? 0 : body.descent;
+        if (smash && !merge_layout(layout, &body, 0, 0)) goto failed;
+        return true;
+    }
+    if (overset || underset) {
+        TintaMathLayout note = {0};
+        float gap = font_size * 0.06f;
+        if (!node->b || !layout_node(context, node->b, font_size * 0.62f,
+                                    TINTA_MATH_STYLE_SCRIPT, false, &note))
+            goto failed;
+        layout->width = maxf(body.width, note.width);
+        if (underset) {
+            layout->ascent = body.ascent;
+            layout->descent = body.descent + gap + note.ascent + note.descent;
+            if (!merge_layout(layout, &body,
+                              (layout->width - body.width) * 0.5f, 0) ||
+                !merge_layout(layout, &note,
+                              (layout->width - note.width) * 0.5f,
+                              body.descent + gap + note.ascent)) {
+                tinta_math_layout_destroy(&note);
+                goto failed;
+            }
+        } else {
+            layout->ascent = body.ascent + gap + note.ascent + note.descent;
+            layout->descent = body.descent;
+            if (!merge_layout(layout, &body,
+                              (layout->width - body.width) * 0.5f, 0) ||
+                !merge_layout(layout, &note,
+                              (layout->width - note.width) * 0.5f,
+                              -body.ascent - gap - note.descent)) {
+                tinta_math_layout_destroy(&note);
+                goto failed;
+            }
+        }
+        return true;
+    }
+    if (boxed || cancel || bcancel || xcancel || slash) {
+        float pad = boxed ? font_size * 0.12f : 0;
+        float rule = maxf(1.0f, font_size * 0.05f);
+        layout->width = body.width + pad * 2;
+        layout->ascent = body.ascent + pad;
+        layout->descent = body.descent + pad;
+        if (!merge_layout(layout, &body, pad, 0)) goto failed;
+        if (boxed) {
+            float top = -layout->ascent;
+            float bottom = layout->descent;
+            if (!add_rule(layout, 0, top, layout->width, top, rule) ||
+                !add_rule(layout, 0, bottom, layout->width, bottom, rule) ||
+                !add_rule(layout, 0, top, 0, bottom, rule) ||
+                !add_rule(layout, layout->width, top, layout->width, bottom,
+                          rule)) goto failed;
+        }
+        if (cancel || xcancel)
+            if (!add_rule(layout, 0, layout->descent,
+                          layout->width, -layout->ascent, rule)) goto failed;
+        if (bcancel || xcancel)
+            if (!add_rule(layout, 0, -layout->ascent,
+                          layout->width, layout->descent, rule)) goto failed;
+        if (slash)
+            if (!add_rule(layout, layout->width * 0.15f, layout->descent * 0.7f,
+                          layout->width * 0.85f, -layout->ascent * 0.7f,
+                          rule)) goto failed;
+        return true;
+    }
     if (!over_rule && !under_rule && !vector && !hat) {
         TintaMathNode accent_node;
         memset(&accent_node, 0, sizeof(accent_node));
@@ -667,6 +807,30 @@ failed:
     return false;
 }
 
+static char matrix_column_align(const TintaMathNode *node, size_t column) {
+    if (node->spec) {
+        size_t seen = 0;
+        const char *cursor;
+        for (cursor = node->spec; *cursor; cursor++) {
+            if (*cursor == 'l' || *cursor == 'c' || *cursor == 'r') {
+                if (seen == column) return *cursor;
+                seen++;
+            }
+        }
+        if (seen == 1 && node->spec[0]) return node->spec[0];
+    }
+    if (node->flags & TINTA_MATH_FLAG_CASES) return 'l';
+    if (node->flags & TINTA_MATH_FLAG_ALIGNED)
+        return (column % 2) ? 'l' : 'r';
+    return 'c';
+}
+
+static float matrix_cell_x(char align, float column_width, float cell_width) {
+    if (align == 'l') return 0;
+    if (align == 'r') return column_width - cell_width;
+    return (column_width - cell_width) * 0.5f;
+}
+
 static bool layout_matrix(LayoutContext *context, const TintaMathNode *node,
                           float font_size, TintaMathTextStyle style,
                           bool display, TintaMathLayout *layout) {
@@ -677,10 +841,15 @@ static bool layout_matrix(LayoutContext *context, const TintaMathNode *node,
     TintaMathLayout body = {0};
     size_t count;
     size_t i;
-    float column_gap = font_size * 0.78f;
-    float row_gap = font_size * 0.34f;
+    float cell_size = font_size * ((node->flags & TINTA_MATH_FLAG_SMALL) ?
+                                   0.70f : 0.94f);
+    float column_gap = font_size * ((node->flags & TINTA_MATH_FLAG_SMALL) ?
+                                    0.36f : 0.78f);
+    float row_gap = font_size * ((node->flags & TINTA_MATH_FLAG_SMALL) ?
+                                 0.16f : 0.34f);
     float total_height = 0;
     float baseline;
+    float rule = maxf(1.0f, font_size * 0.05f);
     if (!node->rows || !node->columns ||
         node->rows > SIZE_MAX / node->columns) return false;
     count = node->rows * node->columns;
@@ -693,7 +862,7 @@ static bool layout_matrix(LayoutContext *context, const TintaMathNode *node,
         size_t row = i / node->columns;
         size_t column = i % node->columns;
         if (i >= node->child_count ||
-            !layout_node(context, node->children[i], font_size * 0.94f,
+            !layout_node(context, node->children[i], cell_size,
                          style, display, &cells[i])) goto failed;
         column_widths[column] = maxf(column_widths[column], cells[i].width);
         row_ascents[row] = maxf(row_ascents[row], cells[i].ascent);
@@ -710,15 +879,42 @@ static bool layout_matrix(LayoutContext *context, const TintaMathNode *node,
     for (i = 0; i < node->rows; i++) {
         size_t column;
         float x = 0;
+        if (node->hlines & (1u << (unsigned)i)) {
+            if (!add_rule(&body, 0, baseline, body.width, baseline, rule))
+                goto failed;
+        }
         baseline += row_ascents[i];
         for (column = 0; column < node->columns; column++) {
             size_t index = i * node->columns + column;
+            char align = matrix_column_align(node, column);
             if (!merge_layout(&body, &cells[index],
-                    x + (column_widths[column] - cells[index].width) * 0.5f,
+                    x + matrix_cell_x(align, column_widths[column],
+                                      cells[index].width),
                     baseline)) goto failed;
             x += column_widths[column] + column_gap;
         }
         baseline += row_descents[i] + row_gap;
+    }
+    if (node->rows < 32 && (node->hlines & (1u << (unsigned)node->rows))) {
+        if (!add_rule(&body, 0, body.descent, body.width, body.descent, rule))
+            goto failed;
+    }
+    if (node->spec) {
+        const char *cursor;
+        size_t column = 0;
+        float x = 0;
+        for (cursor = node->spec; *cursor; cursor++) {
+            if (*cursor == '|') {
+                if (!add_rule(&body, x, -body.ascent, x, body.descent, rule))
+                    goto failed;
+            } else if (*cursor == 'l' || *cursor == 'c' || *cursor == 'r') {
+                if (column < node->columns) {
+                    x += column_widths[column] +
+                         (column + 1 < node->columns ? column_gap : 0);
+                    column++;
+                }
+            }
+        }
     }
     if (!wrap_delimiters(context, &body, node->text, node->aux,
                          font_size, style, layout)) goto failed;
