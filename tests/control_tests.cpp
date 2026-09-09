@@ -244,14 +244,18 @@ int main() {
     capabilities.cb_size = sizeof(capabilities);
     if (!SendMessageW(view, TMM_GETVERSION, 0,
                       reinterpret_cast<LPARAM>(&version)) ||
-        version.major != 1 || version.minor != 3 ||
+        version.major != TINTA_CORE_VERSION_MAJOR ||
+        version.minor != TINTA_CORE_VERSION_MINOR ||
+        version.patch != TINTA_CORE_VERSION_PATCH ||
         !SendMessageW(view, TMM_GETCAPABILITIES, 0,
                       reinterpret_cast<LPARAM>(&capabilities)) ||
         !(capabilities.flags & TINTA_CAPABILITY_STREAMING) ||
         !(capabilities.flags & TINTA_CAPABILITY_TEXT_EDITOR) ||
         !(capabilities.option_flags & TINTA_OPTION_DOCUMENT_COPY_BUTTON) ||
-        (capabilities.option_flags & (0x0008u | 0x0100u)) ||
-        (compiled_options.flags & (0x0008u | 0x0100u)) ||
+        !(capabilities.option_flags & TINTA_OPTION_HEADING_RULES) ||
+        (capabilities.option_flags & 0x0008u) ||
+        (compiled_options.flags & 0x0008u) ||
+        !(compiled_options.flags & TINTA_OPTION_HEADING_RULES) ||
         (compiled_options.flags & TINTA_OPTION_DOCUMENT_COPY_BUTTON)) {
         std::cerr << "version/capability query failed\n";
         return 1;
@@ -640,7 +644,7 @@ int main() {
     }
     TintaOptions no_copy_options{};
     no_copy_options.cb_size = sizeof(no_copy_options);
-    no_copy_options.flags = 0x0008u | 0x0100u;
+    no_copy_options.flags = 0x0008u | 0x0200u;
     if (!SendMessageW(view, TMM_SETOPTIONS, 0,
                       reinterpret_cast<LPARAM>(&no_copy_options)) ||
         !SendMessageW(view, TMM_GETOPTIONS, 0,

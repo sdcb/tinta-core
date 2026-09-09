@@ -732,6 +732,11 @@ void tinta_layout_clear(TintaApp *app) {
     tinta_vec_clear(&app->svg_blocks); tinta_vec_clear(&app->details_blocks);
     tinta_str16_clear(&app->doc_text);
     tinta_vec_clear(&app->horizontal_regions);
+    for (i = 0; i < app->fit_states.len; i++) {
+        TintaFitState *state = TINTA_VEC_PTR(TintaFitState, app->fit_states, i);
+        state->candidate = false;
+        memset(&state->button, 0, sizeof(state->button));
+    }
     app->active_horizontal_region = SIZE_MAX;
     app->hovered_horizontal_region = -1;
     app->dragging_horizontal_region = -1;
@@ -4081,8 +4086,10 @@ static RECT fit_button_rect(const TintaApp *app, float left, float top,
     LONG width = (LONG)scale(app, 44);
     LONG height = (LONG)scale(app, 22);
     LONG padding = (LONG)scale(app, 8);
+    LONG copy_slot = (LONG)scale(app, 78) + (LONG)scale(app, 6);
     RECT result;
-    result.right = (LONG)minf(right, app->scroll_x + viewport_width(app)) - padding;
+    result.right = (LONG)minf(right, app->scroll_x + viewport_width(app)) -
+                   padding - copy_slot;
     result.left = result.right - width;
     result.top = (LONG)top + padding;
     result.bottom = result.top + height;
@@ -4520,7 +4527,8 @@ bool tinta_toggle_fit_at(TintaApp *app, int x, int y) {
     document_y = y + app->scroll_y;
     for (i = 0; i < app->fit_states.len; i++) {
         TintaFitState *state = TINTA_VEC_PTR(TintaFitState, app->fit_states, i);
-        if (!state->candidate) continue;
+        if (!state->candidate || state->button.right <= state->button.left)
+            continue;
         if (document_x >= state->button.left &&
             document_x <= state->button.right &&
             document_y >= state->button.top &&
