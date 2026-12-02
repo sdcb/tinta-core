@@ -925,6 +925,62 @@ void test_mermaid_ext_layout(TintaApp &app) {
 }
 #endif
 
+void test_streaming_scrollbar_stability(TintaApp &app) {
+    std::string markdown;
+    for (int i = 0; i < 40; i++) {
+        markdown += "Paragraph " + std::to_string(i) +
+                    " with enough words to wrap across multiple lines in the "
+                    "viewport so total height easily exceeds twice the window "
+                    "height.\n\n";
+    }
+    check(tinta_app_load_source(&app, markdown.c_str(), markdown.size(),
+                                L"stream.md"),
+          "tall streaming document loads");
+    check(tinta_layout_document(&app),
+          "tall streaming document completes initial full layout");
+    const float initial_height = app.content_height;
+    check(initial_height > app.height * 2.5f,
+          "tall streaming document exceeds viewport-first cutoff");
+
+    TintaScrollbarGeometry before_bar{};
+    check(tinta_vertical_scrollbar_geometry(&app, &before_bar),
+          "vertical scrollbar geometry exists before streaming update");
+    const float before_thumb = before_bar.bottom - before_bar.top;
+
+    markdown += "Appended streaming paragraph at the bottom.\n";
+    check(tinta_app_update_source(&app, markdown.c_str(), markdown.size(),
+                                  L"stream.md", false),
+          "streaming update commits without resetting document");
+    check(tinta_layout_document_viewport_first(&app),
+          "viewport-first pass runs for streaming update");
+    check(!app.layout_complete,
+          "viewport-first pass pauses before finishing tall document");
+    check(app.content_height >= initial_height - 0.01f,
+          "incomplete viewport-first pass preserves prior content height");
+
+    TintaScrollbarGeometry mid_bar{};
+    check(tinta_vertical_scrollbar_geometry(&app, &mid_bar),
+          "vertical scrollbar geometry remains valid mid-layout");
+    const float mid_thumb = mid_bar.bottom - mid_bar.top;
+    check(mid_thumb <= before_thumb + 0.01f,
+          "scrollbar thumb does not jump longer during incremental layout");
+
+    while (!app.layout_complete) {
+        check(tinta_layout_continue(&app), "incremental layout continues");
+    }
+    check(app.content_height > initial_height,
+          "completed layout reflects appended streaming content");
+
+    const char *shorter = "Short replacement.\n";
+    check(tinta_app_load_source(&app, shorter, std::strlen(shorter),
+                                L"short.md"),
+          "new short document loads");
+    check(tinta_layout_document_viewport_first(&app),
+          "new short document lays out");
+    check(app.layout_complete && app.content_height < app.height,
+          "new document resets prior content height");
+}
+
 }  // namespace
 
 int main() {
@@ -981,6 +1037,7 @@ int main() {
     test_mermaid_ext_layout(app);
 #endif
     test_doc_chrome(app);
+    test_streaming_scrollbar_stability(app);
 
     if (app.hwnd) DestroyWindow(app.hwnd);
     tinta_app_destroy(&app);
