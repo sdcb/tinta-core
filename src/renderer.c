@@ -1552,16 +1552,35 @@ static bool math_font_available(void) {
     return true;
 }
 
+static const wchar_t *math_font_family(TintaApp *app) {
+    static int cambria_checked = 0;
+    static bool has_cambria = false;
+    if (!cambria_checked && app && app->dwrite_factory) {
+        IDWriteFontCollection *fonts = NULL;
+        if (SUCCEEDED(app->dwrite_factory->lpVtbl->GetSystemFontCollection(
+                app->dwrite_factory, &fonts, FALSE)) && fonts) {
+            UINT32 index = 0;
+            BOOL exists = FALSE;
+            if (SUCCEEDED(fonts->lpVtbl->FindFamilyName(
+                    fonts, L"Cambria Math", &index, &exists)) && exists)
+                has_cambria = true;
+            fonts->lpVtbl->Release(fonts);
+        }
+        cambria_checked = 1;
+    }
+    if (has_cambria) return L"Cambria Math";
+    return app && app->theme && app->theme->font_family ?
+        app->theme->font_family : L"Segoe UI";
+}
+
 static IDWriteTextFormat *create_math_format(
         TintaApp *app, float font_size, TintaMathTextStyle style) {
-    const wchar_t *family = app->theme->font_family;
+    const wchar_t *family = math_font_family(app);
     TintaDWriteFontWeight weight = TINTA_DWRITE_FONT_WEIGHT_NORMAL;
     TintaDWriteFontStyle font_style = TINTA_DWRITE_FONT_STYLE_NORMAL;
     IDWriteTextFormat *format = NULL;
     if (style == TINTA_MATH_STYLE_MONO)
         family = app->theme->code_font_family;
-    else if (style == TINTA_MATH_STYLE_SYMBOL)
-        family = L"Cambria Math";
     if (style == TINTA_MATH_STYLE_BOLD)
         weight = TINTA_DWRITE_FONT_WEIGHT_SEMI_BOLD;
     if (style == TINTA_MATH_STYLE_ITALIC)

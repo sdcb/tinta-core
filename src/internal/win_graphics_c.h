@@ -180,6 +180,7 @@ typedef enum TintaDWriteReadingDirection {
 
 typedef struct IDWriteFactory IDWriteFactory;
 typedef struct IDWriteFactory2 IDWriteFactory2;
+typedef struct IDWriteFontCollection IDWriteFontCollection;
 typedef struct IDWriteFontFallback IDWriteFontFallback;
 typedef struct IDWriteFontFallbackBuilder IDWriteFontFallbackBuilder;
 typedef struct IDWriteRenderingParams IDWriteRenderingParams;
@@ -197,11 +198,27 @@ typedef struct TintaIUnknownVtbl {
     ULONG (STDMETHODCALLTYPE *Release)(void *self);
 } TintaIUnknownVtbl;
 
+typedef struct TintaIDWriteFontCollectionVtbl {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(IDWriteFontCollection *, REFIID, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(IDWriteFontCollection *);
+    ULONG (STDMETHODCALLTYPE *Release)(IDWriteFontCollection *);
+    TintaComMethod get_font_family_count;
+    TintaComMethod get_font_family;
+    HRESULT (STDMETHODCALLTYPE *FindFamilyName)(
+        IDWriteFontCollection *, const WCHAR *, UINT32 *, BOOL *);
+} TintaIDWriteFontCollectionVtbl;
+
+struct IDWriteFontCollection {
+    const TintaIDWriteFontCollectionVtbl *lpVtbl;
+};
+
 typedef struct TintaIDWriteFactoryVtbl {
     HRESULT (STDMETHODCALLTYPE *QueryInterface)(IDWriteFactory *, REFIID, void **);
     ULONG (STDMETHODCALLTYPE *AddRef)(IDWriteFactory *);
     ULONG (STDMETHODCALLTYPE *Release)(IDWriteFactory *);
-    TintaComMethod unused_before_rendering_params[7];
+    HRESULT (STDMETHODCALLTYPE *GetSystemFontCollection)(
+        IDWriteFactory *, IDWriteFontCollection **, BOOL);
+    TintaComMethod unused_before_rendering_params[6];
     HRESULT (STDMETHODCALLTYPE *CreateRenderingParams)(
         IDWriteFactory *, IDWriteRenderingParams **);
     TintaComMethod create_monitor_rendering_params;

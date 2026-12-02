@@ -154,6 +154,61 @@ void run_math_tests(TintaTestContext &tests) {
     destroy(integral_auto);
     destroy(integral_stacked);
 
+    auto radical = parse("\\sqrt{b^2-4ac}");
+    TintaMathLayout radical_layout{};
+    bool radical_ok = false;
+    if (radical.success &&
+        tinta_math_layout_build(radical.root, 20.0f, false, fake_measure,
+                                nullptr, &radical_layout)) {
+        size_t rule_count = 0;
+        bool has_radical_glyph = false;
+        const TintaMathPrimitive *last_two[2] = {nullptr, nullptr};
+        for (size_t i = 0; i < radical_layout.primitive_count; i++) {
+            const auto &p = radical_layout.primitives[i];
+            if (p.type == TINTA_MATH_PRIMITIVE_RULE) {
+                last_two[0] = last_two[1];
+                last_two[1] = &p;
+                rule_count++;
+            } else if (p.text && std::strcmp(p.text, "\xE2\x88\x9A") == 0) {
+                has_radical_glyph = true;
+            }
+        }
+        radical_ok = !has_radical_glyph && rule_count == 4 &&
+                     last_two[0] && last_two[1] &&
+                     last_two[0]->x2 == last_two[1]->x &&
+                     last_two[0]->y2 == last_two[1]->baseline;
+    }
+    tests.check(radical_ok,
+                "sqrt renders as connected vector radical and overbar");
+    tinta_math_layout_destroy(&radical_layout);
+    destroy(radical);
+
+    auto pmatrix = parse("\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}");
+    TintaMathLayout pmatrix_layout{};
+    bool pmatrix_ok = false;
+    if (pmatrix.success &&
+        tinta_math_layout_build(pmatrix.root, 20.0f, false, fake_measure,
+                                nullptr, &pmatrix_layout)) {
+        size_t rule_count = 0;
+        bool has_paren_glyph = false;
+        for (size_t i = 0; i < pmatrix_layout.primitive_count; i++) {
+            const auto &p = pmatrix_layout.primitives[i];
+            if (p.type == TINTA_MATH_PRIMITIVE_RULE) {
+                rule_count++;
+            } else if (p.text && (std::strcmp(p.text, "(") == 0 ||
+                                  std::strcmp(p.text, ")") == 0)) {
+                has_paren_glyph = true;
+            }
+        }
+        float axis_shift = (pmatrix_layout.ascent - pmatrix_layout.descent) * 0.5f;
+        pmatrix_ok = !has_paren_glyph && rule_count == 64 &&
+                     axis_shift > 20.0f * 0.24f && axis_shift < 20.0f * 0.28f;
+    }
+    tests.check(pmatrix_ok,
+                "tall pmatrix uses vector delimiters centered on math axis");
+    tinta_math_layout_destroy(&pmatrix_layout);
+    destroy(pmatrix);
+
     auto array = parse(
         "\\begin{array}{l|c|r}a&b&c\\\\\\hline d&e&f\\end{array}");
     tests.check(array.success && array.root &&

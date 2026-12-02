@@ -519,6 +519,66 @@ static bool delimiter_layout(LayoutContext *context, const char *delimiter,
     return layout_text(context, &synthetic, font_size, style, false, layout);
 }
 
+static bool is_vector_delimiter(const char *delimiter) {
+    if (!delimiter || !strcmp(delimiter, ".")) return true;
+    return !strcmp(delimiter, "(") || !strcmp(delimiter, ")") ||
+           !strcmp(delimiter, "[") || !strcmp(delimiter, "]") ||
+           !strcmp(delimiter, "{") || !strcmp(delimiter, "}") ||
+           !strcmp(delimiter, "|") || !strcmp(delimiter, "\xE2\x80\x96");
+}
+
+static bool draw_vector_delimiter(TintaMathLayout *layout,
+                                  const char *delimiter,
+                                  float dx, float top, float height,
+                                  float width, float stroke) {
+    float bottom;
+    bool right;
+    if (!delimiter || !strcmp(delimiter, ".")) return true;
+    bottom = top + height;
+    right = !strcmp(delimiter, ")") || !strcmp(delimiter, "]") ||
+            !strcmp(delimiter, "}");
+    if (!strcmp(delimiter, "[") || !strcmp(delimiter, "]")) {
+        float edge = dx + (right ? width : 0.0f);
+        return add_rule(layout, edge, top, edge, bottom, stroke) &&
+               add_rule(layout, dx, top, dx + width, top, stroke) &&
+               add_rule(layout, dx, bottom, dx + width, bottom, stroke);
+    }
+    if (!strcmp(delimiter, "|") || !strcmp(delimiter, "\xE2\x80\x96")) {
+        if (!add_rule(layout, dx + width * 0.4f, top,
+                      dx + width * 0.4f, bottom, stroke)) return false;
+        if (!strcmp(delimiter, "\xE2\x80\x96") &&
+            !add_rule(layout, dx + width * 0.8f, top,
+                      dx + width * 0.8f, bottom, stroke)) return false;
+        return true;
+    }
+    {
+        bool curly = !strcmp(delimiter, "{") || !strcmp(delimiter, "}");
+        float prev_x = 0.0f;
+        float prev_y = top;
+        int step;
+        for (step = 0; step <= 32; step++) {
+            float t = (float)step / 32.0f;
+            float u;
+            float px;
+            float py = top + t * height;
+            if (curly) {
+                float v = fabsf(t - 0.5f) * 2.0f;
+                float c = 2.0f * v - 1.0f;
+                u = 0.5f + 0.5f * c * c * c;
+            } else {
+                u = 1.0f - sinf(t * 3.14159265f);
+            }
+            px = dx + width * (right ? 1.0f - u : u);
+            if (step > 0 &&
+                !add_rule(layout, prev_x, prev_y, px, py, stroke))
+                return false;
+            prev_x = px;
+            prev_y = py;
+        }
+        return true;
+    }
+}
+
 static bool wrap_delimiters(LayoutContext *context, TintaMathLayout *body,
                             const char *left, const char *right,
                             float font_size, TintaMathTextStyle style,
@@ -528,6 +588,29 @@ static bool wrap_delimiters(LayoutContext *context, TintaMathLayout *body,
     float body_center;
     float left_dy;
     float right_dy;
+    if (target > font_size * 1.4f &&
+        is_vector_delimiter(left) && is_vector_delimiter(right)) {
+        bool has_left = left && strcmp(left, ".") != 0;
+        bool has_right = right && strcmp(right, ".") != 0;
+        float top = -body->ascent - font_size * 0.08f;
+        float height = target + font_size * 0.16f;
+        float width = font_size * 0.38f;
+        float pad = font_size * 0.12f;
+        float stroke = maxf(1.0f, font_size * 0.055f);
+        float left_width = has_left ? width + pad : 0.0f;
+        float right_width = has_right ? width + pad : 0.0f;
+        layout->width = left_width + body->width + right_width;
+        layout->ascent = body->ascent + font_size * 0.08f + stroke * 0.5f;
+        layout->descent = body->descent + font_size * 0.08f + stroke * 0.5f;
+        if (!draw_vector_delimiter(layout, left, 0.0f, top, height,
+                                   width, stroke) ||
+            !merge_layout(layout, body, left_width, 0.0f) ||
+            !draw_vector_delimiter(layout, right,
+                                   left_width + body->width + pad,
+                                   top, height, width, stroke))
+            return false;
+        return true;
+    }
     if (!delimiter_layout(context, left, font_size, target, style, &left_box) ||
         !delimiter_layout(context, right, font_size, target, style, &right_box))
         goto failed;
@@ -555,47 +638,46 @@ failed:
 static bool layout_root(LayoutContext *context, const TintaMathNode *node,
                         float font_size, TintaMathTextStyle style,
                         bool display, TintaMathLayout *layout) {
-    TintaMathLayout body = {0}, radical = {0}, degree = {0};
-    TintaMathNode radical_node;
-    float radical_size;
-    float degree_x = 0;
+    TintaMathLayout body = {0}, degree = {0};
+    float index_width;
+    float start;
     float body_x;
-    float bar_y;
-    float radical_dy;
-    memset(&radical_node, 0, sizeof(radical_node));
-    radical_node.type = TINTA_MATH_TEXT;
-    radical_node.text = "\xE2\x88\x9A";
-    radical_node.style = TINTA_MATH_STYLE_SYMBOL;
+    float top;
+    float bottom;
+    float stroke;
+    float index_baseline;
+    float shoulder;
     if (!node->a || !layout_node(context, node->a, font_size, style,
                                  display, &body)) goto failed;
-    radical_size = font_size * minf(3.0f, maxf(1.0f,
-        (body.ascent + body.descent) / maxf(font_size, 1.0f)));
-    if (!layout_text(context, &radical_node, radical_size, style,
-                     false, &radical)) goto failed;
     if (node->b && !layout_node(context, node->b, font_size * 0.55f,
                                 TINTA_MATH_STYLE_SCRIPT, false, &degree))
         goto failed;
-    degree_x = degree.width ? degree.width * 0.65f : 0;
-    body_x = degree_x + radical.width * 0.95f;
-    bar_y = -body.ascent - font_size * 0.10f;
-    radical_dy = body.descent - radical.descent;
-    layout->width = body_x + body.width + font_size * 0.15f;
-    layout->ascent = maxf(radical.ascent - radical_dy,
-        maxf(-bar_y + font_size * 0.05f,
-             degree.width ? radical.ascent - radical_dy +
-                                degree.ascent * 0.35f : 0));
-    layout->descent = maxf(body.descent, radical.descent + radical_dy);
-    if (!merge_layout(layout, &radical, degree_x, radical_dy) ||
-        !merge_layout(layout, &body, body_x, 0) ||
-        (degree.width && !merge_layout(layout, &degree, 0,
-             radical_dy - radical.ascent * 0.62f)) ||
-        !add_rule(layout, body_x - font_size * 0.05f, bar_y,
-                  layout->width, bar_y,
-                  maxf(1.0f, font_size * 0.05f))) goto failed;
+    index_width = node->b ? maxf(0.0f, degree.width - font_size * 0.15f) : 0.0f;
+    start = index_width;
+    body_x = start + font_size * 0.65f;
+    top = -body.ascent - font_size * 0.14f;
+    bottom = body.descent;
+    stroke = maxf(1.0f, font_size * 0.055f);
+    index_baseline = top + font_size * 0.25f;
+    shoulder = bottom - minf((body.ascent + body.descent) * 0.4f,
+                             font_size * 0.45f);
+    layout->width = body_x + body.width + font_size * 0.10f;
+    layout->ascent = maxf(-top + stroke * 0.5f,
+                          node->b ? -index_baseline + degree.ascent : 0.0f);
+    layout->descent = body.descent + stroke * 0.5f;
+    if (!merge_layout(layout, &body, body_x, 0.0f) ||
+        (node->b && !merge_layout(layout, &degree, 0.0f, index_baseline)) ||
+        !add_rule(layout, start, shoulder + font_size * 0.06f,
+                  start + font_size * 0.16f, shoulder, stroke) ||
+        !add_rule(layout, start + font_size * 0.16f, shoulder,
+                  start + font_size * 0.33f, bottom, stroke) ||
+        !add_rule(layout, start + font_size * 0.33f, bottom,
+                  body_x - font_size * 0.06f, top, stroke) ||
+        !add_rule(layout, body_x - font_size * 0.06f, top,
+                  layout->width, top, stroke)) goto failed;
     return true;
 failed:
     tinta_math_layout_destroy(&body);
-    tinta_math_layout_destroy(&radical);
     tinta_math_layout_destroy(&degree);
     return false;
 }
@@ -873,7 +955,7 @@ static bool layout_matrix(LayoutContext *context, const TintaMathNode *node,
     for (i = 0; i < node->rows; i++)
         total_height += row_ascents[i] + row_descents[i] +
                         (i ? row_gap : 0);
-    body.ascent = total_height * 0.5f + font_size * 0.12f;
+    body.ascent = total_height * 0.5f + font_size * 0.26f;
     body.descent = total_height - body.ascent;
     baseline = -body.ascent;
     for (i = 0; i < node->rows; i++) {
