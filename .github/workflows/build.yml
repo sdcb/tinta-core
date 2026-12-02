@@ -99,10 +99,10 @@ jobs:
         with:
           name: tinta-demos-windows-x64-static-msvcrt
           path: |
-            demo-build/Release/tinta_demo.exe
-            demo-build/Release/tinta_editor_demo.exe
-            demo-build/Release/tinta_minimal.exe
-            demo-build/Release/tinta_chat_demo.exe
+            demo-build/demo/Release/tinta_demo.exe
+            demo-build/demo/Release/tinta_editor_demo.exe
+            demo-build/demo/Release/tinta_minimal.exe
+            demo-build/demo/Release/tinta_chat_demo.exe
           if-no-files-found: error
 
   c-package:

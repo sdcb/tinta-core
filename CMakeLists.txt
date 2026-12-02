@@ -107,6 +107,9 @@ set_target_properties(tinta_core PROPERTIES
     VERSION ${PROJECT_VERSION}
     SOVERSION ${PROJECT_VERSION_MAJOR})
 
+set(TINTA_DEMO_OUTPUT_DIR "${CMAKE_BINARY_DIR}/demo")
+set(TINTA_TEST_OUTPUT_DIR "${CMAKE_BINARY_DIR}/test")
+
 if(TINTA_BUILD_EXAMPLES)
     add_executable(tinta_minimal WIN32 examples/minimal.c)
     target_link_libraries(tinta_minimal PRIVATE Tinta::Core)
@@ -128,6 +131,25 @@ if(TINTA_BUILD_EXAMPLES)
     target_compile_definitions(tinta_editor_demo PRIVATE UNICODE _UNICODE)
     if(MSVC)
         target_compile_options(tinta_editor_demo PRIVATE /utf-8 /W4 /WX)
+    endif()
+
+    set(TINTA_DEMO_TARGETS
+        tinta_minimal
+        tinta_demo
+        tinta_chat_demo
+        tinta_editor_demo)
+    set_target_properties(${TINTA_DEMO_TARGETS} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${TINTA_DEMO_OUTPUT_DIR}")
+    if(BUILD_SHARED_LIBS)
+        add_custom_target(tinta_stage_demo_runtime
+            COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:tinta_demo>"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:tinta_core>"
+                "$<TARGET_FILE_DIR:tinta_demo>"
+            DEPENDS tinta_core)
+        foreach(demo_target IN LISTS TINTA_DEMO_TARGETS)
+            add_dependencies(${demo_target} tinta_stage_demo_runtime)
+        endforeach()
     endif()
 endif()
 
@@ -293,6 +315,16 @@ if(BUILD_TESTING OR TINTA_BUILD_FUZZERS OR TINTA_BUILD_BENCHMARKS)
             UNICODE _UNICODE)
         add_test(NAME editor_control COMMAND editor_control_tests)
         set_tests_properties(editor_control PROPERTIES LABELS editor)
+        set(TINTA_TEST_TARGETS
+            tinta_unit_tests
+            layout_tests
+            control_tests
+            editor_control_tests)
+        if(TINTA_BUILD_LARGE_TESTS)
+            list(APPEND TINTA_TEST_TARGETS
+                editor_large_tests
+                editor_large_control_tests)
+        endif()
         if(TINTA_ENABLE_UIA)
             add_executable(uia_tests tests/uia_tests.cpp)
             target_link_libraries(uia_tests PRIVATE Tinta::Core
@@ -309,6 +341,21 @@ if(BUILD_TESTING OR TINTA_BUILD_FUZZERS OR TINTA_BUILD_BENCHMARKS)
             add_test(NAME editor_uia_provider COMMAND editor_uia_tests)
             set_tests_properties(editor_uia_provider PROPERTIES
                 LABELS "editor;uia")
+            list(APPEND TINTA_TEST_TARGETS uia_tests editor_uia_tests)
+        endif()
+
+        set_target_properties(${TINTA_TEST_TARGETS} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${TINTA_TEST_OUTPUT_DIR}")
+        if(BUILD_SHARED_LIBS)
+            add_custom_target(tinta_stage_test_runtime
+                COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:control_tests>"
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "$<TARGET_FILE:tinta_core>"
+                    "$<TARGET_FILE_DIR:control_tests>"
+                DEPENDS tinta_core)
+            foreach(test_target IN LISTS TINTA_TEST_TARGETS)
+                add_dependencies(${test_target} tinta_stage_test_runtime)
+            endforeach()
         endif()
     endif()
 endif()
